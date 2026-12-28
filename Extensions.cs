@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading.Tasks;
 using EFT.InventoryLogic;
 
 namespace WeaponCustomizer;
@@ -18,5 +19,16 @@ public static class Extensions
         }
 
         return itemAddress.Container.ParentItem.GetRootItemNotEquipment();
+    }
+
+    public static void HandleExceptions(this Task task)
+    {
+        task.ContinueWith(task =>
+        {
+            if (task.IsFaulted)
+            {
+                Plugin.Instance.Log.LogDebug(task.Exception);
+            }
+        });
     }
 }

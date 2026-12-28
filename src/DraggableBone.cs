@@ -37,14 +37,16 @@ public class DraggableBone : MonoBehaviour, IDragHandler, IBeginDragHandler, IEn
     private bool _hovered;
     private bool _rotating;
 
+    public DraggableBone(IntPtr pointer) : base(pointer) { }
+
     public void Init(Image boneIcon, Transform mod, Weapon weapon, Slot slot, CameraViewporter viewporter, Action<bool> onChange)
     {
-        this._boneIcon = boneIcon;
-        this._mod = mod;
-        this._weapon = weapon;
-        this._slot = slot;
-        this._viewporter = viewporter;
-        this._onChange = onChange;
+        _boneIcon = boneIcon;
+        _mod = mod;
+        _weapon = weapon;
+        _slot = slot;
+        _viewporter = viewporter;
+        _onChange = onChange;
 
         _rotator = mod.root.Find("Rotator");
     }

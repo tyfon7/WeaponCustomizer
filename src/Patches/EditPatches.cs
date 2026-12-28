@@ -1,17 +1,15 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Builds;
-using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -56,14 +54,12 @@ public static class EditPatches
     private const string MultitoolId = "544fb5454bdc2df8738b456a";
 
     private static DefaultUIButton RevertButton;
-    private static FieldInfo PresetField;
 
     public static void Enable()
     {
-        PresetField = AccessTools.Field(typeof(EditBuildScreen), "_selectedBuild");
-
         new BoneMoverPatch().Enable();
-        new RevertButtonPatch().Enable();
+        new EditBuildRevertButtonPatch().Enable();
+        new WeaponModdingRevertButtonPatch().Enable();
         new AssemblePatch().Enable();
         new CheckIfAlreadyBuiltPatch().Enable();
 
@@ -72,10 +68,10 @@ public static class EditPatches
         new SaveBuildPatch().Enable();
         new RemoveBuildPatch().Enable();
 
-        new ModdingIsActiveInRaidPatch().Enable();
-        new ModdingIsInteractiveInRaidPatch().Enable();
-        new ModWeaponInRaidPatch().Enable();
-        new SimpleModdingScreenPatch().Enable();
+        // new ModdingIsActiveInRaidPatch().Enable();
+        // new ModdingIsInteractiveInRaidPatch().Enable();
+        // new ModWeaponInRaidPatch().Enable();
+        // new SimpleModdingScreenPatch().Enable();
     }
 
     public class BoneMoverPatch : ModulePatch
@@ -141,7 +137,7 @@ public static class EditPatches
             }
             else
             {
-                Plugin.Instance.Logger.LogError("Unhandled type of IItemObserverScreen: " + moddingScreen.GetType());
+                Plugin.Instance.Log.LogError("Unhandled type of IItemObserverScreen: " + moddingScreen.GetType());
                 return;
             }
 
@@ -165,7 +161,10 @@ public static class EditPatches
         private static void OnModMoved(Weapon weapon, IItemObserverScreen moddingScreen)
         {
             EditBuildScreen editBuildScreen = moddingScreen as EditBuildScreen;
-            editBuildScreen?.CheckForVitalParts(); // Triggers assemble button
+            if (editBuildScreen != null)
+            {
+                editBuildScreen.CheckForVitalParts(); // Triggers assemble button
+            }
 
             if (weapon.IsCustomized())
             {
@@ -176,71 +175,91 @@ public static class EditPatches
                 RevertButton.HideGameObject();
             }
 
-            if (editBuildScreen != null && !weapon.CustomizationsMatch(PresetField.GetValue(editBuildScreen) as WeaponBuild))
+            if (editBuildScreen != null && !weapon.CustomizationsMatch(editBuildScreen._selectedBuild))
             {
                 editBuildScreen.AddOrRemoveFromItem(); // Mark build as dirty
             }
         }
     }
 
-    public class RevertButtonPatch : ModulePatch
+    public class EditBuildRevertButtonPatch : ModulePatch
     {
         protected override MethodBase GetTargetMethod()
         {
-            return AccessTools.DeclaredMethod(typeof(WeaponModdingScreen).BaseType, nameof(WeaponModdingScreen.UpdateItem)); // ItemObserveScreen<TController, TScreen>
+            return AccessTools.DeclaredMethod(typeof(EditBuildScreen), nameof(EditBuildScreen.UpdateItem));
         }
 
+        [PatchPostfix]
+        public static void Postfix(EditBuildScreen __instance, Item newItem)
+        {
+            CreateRevertButton(__instance, newItem, __instance._backButton);
+        }
+    }
+
+    public class WeaponModdingRevertButtonPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.DeclaredMethod(typeof(WeaponModdingScreen), nameof(WeaponModdingScreen.Show), [typeof(Item), typeof(InventoryController), typeof(Il2CppReferenceArray<CompoundItem>)]);
+        }
 
         [PatchPostfix]
-        public static void Postfix(MonoBehaviour __instance, Item newItem, DefaultUIButton ____backButton)
+        public static void Postfix(WeaponModdingScreen __instance, Item item)
         {
-            var foundTransform = __instance.transform.Find("RevertButton");
-            if (foundTransform != null)
-            {
-                RevertButton = foundTransform.GetComponent<DefaultUIButton>();
-            }
-            else
-            {
-                RevertButton = UnityEngine.Object.Instantiate(____backButton, ____backButton.transform.parent, false);
-                RevertButton.name = "RevertButton";
-                RevertButton.SetHeaderText("Revert");
+            CreateRevertButton(__instance, item, __instance._backButton);
+        }
+    }
 
-                RectTransform revertTransform = RevertButton.RectTransform();
-                revertTransform.pivot = Vector2.one;
-                revertTransform.anchorMin = revertTransform.anchorMax = Vector2.one;
-                revertTransform.anchoredPosition = new Vector2(revertTransform.anchoredPosition.x, -25f);
-            }
+    private static void CreateRevertButton(MonoBehaviour __instance, Item item, DefaultUIButton backButton)
+    {
+        var foundTransform = __instance.transform.Find("RevertButton");
+        if (foundTransform != null)
+        {
+            RevertButton = foundTransform.GetComponent<DefaultUIButton>();
+        }
+        else
+        {
+            RevertButton = UnityEngine.Object.Instantiate(backButton, backButton.transform.parent, false);
+            RevertButton.name = "RevertButton";
+            RevertButton.SetHeaderText("Revert");
 
-            RevertButton.OnClick.RemoveAllListeners();
-            if (newItem is Weapon weapon)
+            RectTransform revertTransform = RevertButton.RectTransform();
+            revertTransform.pivot = Vector2.one;
+            revertTransform.anchorMin = revertTransform.anchorMax = Vector2.one;
+            revertTransform.anchoredPosition = new Vector2(revertTransform.anchoredPosition.x, -25f);
+        }
+
+        RevertButton.OnClick.RemoveAllListeners();
+        if (item is Weapon weapon)
+        {
+            RevertButton.OnClick.AddListener(OnRevert(__instance));
+
+            if (weapon.IsCustomized())
             {
-                RevertButton.OnClick.AddListener(OnClick(__instance));
-
-                if (weapon.IsCustomized())
-                {
-                    RevertButton.ShowGameObject();
-                }
-                else
-                {
-                    RevertButton.HideGameObject();
-                }
+                RevertButton.ShowGameObject();
             }
             else
             {
                 RevertButton.HideGameObject();
             }
         }
-
-        private static UnityAction OnClick(MonoBehaviour screen)
+        else
         {
-            return () =>
-            {
-                foreach (var bone in screen.GetComponentsInChildren<DraggableBone>())
-                {
-                    bone.Reset();
-                }
-            };
+            RevertButton.HideGameObject();
         }
+    }
+
+    private static UnityAction OnRevert(MonoBehaviour screen)
+    {
+        Action onClick = () =>
+        {
+            foreach (var bone in screen.GetComponentsInChildren<DraggableBone>())
+            {
+                bone.Reset();
+            }
+        };
+
+        return onClick;
     }
 
     public class AssemblePatch : ModulePatch
@@ -252,7 +271,7 @@ public static class EditPatches
 
         // itemBody is the real weapon, buildWeapon is the temporary preset being applied to the itemBody
         [PatchPostfix]
-        public static async void Postfix(Weapon itemBody, Weapon buildWeapon, Task<bool> __result)
+        public static async void Postfix(Weapon itemBody, Weapon buildWeapon, Il2CppTasks.Task<bool> __result)
         {
             if (!await __result)
             {
@@ -267,26 +286,25 @@ public static class EditPatches
     {
         protected override MethodBase GetTargetMethod()
         {
-            return AccessTools.Method(typeof(WeaponAssembler), nameof(WeaponAssembler.CheckIfAlreadyBuilt));
+            return AccessTools.Method(typeof(WeaponAssembler), nameof(WeaponAssembler.IsSameBuild));
         }
 
         [PatchPostfix]
-        public static void Postfix(IEnumerable<Item> installedMods, Weapon assemblingWeapon, ref bool __result)
+        //public static void Postfix(IEnumerable<Item> installedMods, Weapon assemblingWeapon, ref bool __result)
+        public static void Postfix(CompoundItem first, CompoundItem second, bool ignoreMagazines, ref bool __result)
         {
-            if (!__result || !installedMods.Any())
+            if (!__result)
             {
                 return;
             }
 
-            // Figure out the gun body
-            Item mod = installedMods.First();
-            if (mod.GetRootMergedItem() is not Weapon itemBody)
+            if (first is not Weapon firstWeapon || second is not Weapon secondWeapon)
             {
-                Plugin.Instance.Logger.LogError("CheckIfAlreadyBuiltPatch failed to get weapon from mod list!");
+                // Plugin.Instance.Log.LogError("WeaponAssembler.IsSameBuild wasn't passed weapons");
                 return;
             }
 
-            __result = itemBody.CustomizationsMatch(assemblingWeapon);
+            __result = firstWeapon.CustomizationsMatch(secondWeapon);
         }
     }
 
@@ -300,17 +318,12 @@ public static class EditPatches
         [PatchPrefix]
         public static void Prefix(EditBuildScreen __instance, Item newItem)
         {
-            if (newItem is not Weapon weapon)
+            if (newItem is not Weapon weapon || __instance._selectedBuild == null)
             {
                 return;
             }
 
-            if (PresetField.GetValue(__instance) is not WeaponBuild preset)
-            {
-                return;
-            }
-
-            preset.ApplyCustomizations(weapon);
+            __instance._selectedBuild.ApplyCustomizations(weapon);
         }
     }
 
@@ -370,11 +383,11 @@ public static class EditPatches
         [PatchPrefix]
         public static void Prefix(WeaponBuildsStorage __instance, MongoID buildId, ref WeaponBuild __state)
         {
-            __instance._weaponBuilds.TryGetValue(buildId, out __state);
+            __instance.WeaponBuilds.TryGetValue(buildId, out __state);
         }
 
         [PatchPostfix]
-        public static async void Postfix(Task<IResult> __result, WeaponBuild __state)
+        public static async void Postfix(Il2CppTasks.Task<IResult> __result, WeaponBuild __state)
         {
             if (__state != null && (await __result).Succeed)
             {
@@ -383,89 +396,89 @@ public static class EditPatches
         }
     }
 
-    public class ModdingIsActiveInRaidPatch : ModulePatch
-    {
-        protected override MethodBase GetTargetMethod()
-        {
-            return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsActive));
-        }
+    // public class ModdingIsActiveInRaidPatch : ModulePatch
+    // {
+    //     protected override MethodBase GetTargetMethod()
+    //     {
+    //         return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsActive));
+    //     }
 
-        [PatchPostfix]
-        public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref bool __result)
-        {
-            if (__instance._item is not Weapon || Settings.ModifyRaidWeapons.Value == ModRaidWeapon.Never)
-            {
-                return;
-            }
+    //     [PatchPostfix]
+    //     public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref bool __result)
+    //     {
+    //         if (__instance._item is not Weapon || Settings.ModifyRaidWeapons.Value == ModRaidWeapon.Never)
+    //         {
+    //             return;
+    //         }
 
-            if (button == EItemInfoButton.Modding)
-            {
-                __result = true;
-            }
-        }
-    }
+    //         if (button == EItemInfoButton.Modding)
+    //         {
+    //             __result = true;
+    //         }
+    //     }
+    // }
 
-    public class ModdingIsInteractiveInRaidPatch : ModulePatch
-    {
-        protected override MethodBase GetTargetMethod()
-        {
-            return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsInteractive));
-        }
+    // public class ModdingIsInteractiveInRaidPatch : ModulePatch
+    // {
+    //     protected override MethodBase GetTargetMethod()
+    //     {
+    //         return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsInteractive));
+    //     }
 
-        [PatchPostfix]
-        public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref IResult __result)
-        {
-            if (button == EItemInfoButton.Modding && Plugin.InRaid() && __instance._itemController is InventoryController inventoryController)
-            {
-                if (inventoryController.ID == __instance._item.Owner.ID && inventoryController.IsItemEquipped(__instance._item))
-                {
-                    __result = new FailedResult("You can't edit equipped weapon");
-                    return;
-                }
+    //     [PatchPostfix]
+    //     public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref IResult __result)
+    //     {
+    //         if (button == EItemInfoButton.Modding && Plugin.InRaid() && __instance._itemController is InventoryController inventoryController)
+    //         {
+    //             if (inventoryController.ID == __instance._item.Owner.ID && inventoryController.IsItemEquipped(__instance._item))
+    //             {
+    //                 __result = new FailedResult("You can't edit equipped weapon");
+    //                 return;
+    //             }
 
-                if (Settings.ModifyRaidWeapons.Value == ModRaidWeapon.WithTool && !inventoryController.Inventory.Equipment.GetAllItems().Any(i => i.TemplateId == MultitoolId))
-                {
-                    __result = new FailedResult("Inventory Errors/Not moddable without multitool");
-                    return;
-                }
+    //             if (Settings.ModifyRaidWeapons.Value == ModRaidWeapon.WithTool && !inventoryController.Inventory.Equipment.GetAllItems().Any(i => i.TemplateId == MultitoolId))
+    //             {
+    //                 __result = new FailedResult("Inventory Errors/Not moddable without multitool");
+    //                 return;
+    //             }
 
-                __result = SuccessfulResult.New;
-            }
-        }
-    }
+    //             __result = SuccessfulResult.New;
+    //         }
+    //     }
+    // }
 
-    public class ModWeaponInRaidPatch : ModulePatch
-    {
-        protected override MethodBase GetTargetMethod()
-        {
-            return AccessTools.Method(typeof(ItemUiContext), nameof(ItemUiContext.ModWeapon));
-        }
+    // public class ModWeaponInRaidPatch : ModulePatch
+    // {
+    //     protected override MethodBase GetTargetMethod()
+    //     {
+    //         return AccessTools.Method(typeof(ItemUiContext), nameof(ItemUiContext.ModWeapon));
+    //     }
 
-        [PatchPrefix]
-        public static bool Prefix(ItemUiContext __instance, Item item, InventoryController ____inventoryController)
-        {
-            new WeaponModdingScreen.WeaponModdingScreenController(item, ____inventoryController, __instance.PlayerCollections).ShowScreen(EScreenState.Queued);
-            return false;
-        }
-    }
+    //     [PatchPrefix]
+    //     public static bool Prefix(ItemUiContext __instance, Item item)
+    //     {
+    //         new WeaponModdingScreen.WeaponModdingScreenController(item, __instance._inventoryController, __instance.PlayerCollections).ShowScreen(EScreenState.Queued);
+    //         return false;
+    //     }
+    // }
 
-    public class SimpleModdingScreenPatch : ModulePatch
-    {
-        protected override MethodBase GetTargetMethod()
-        {
-            return AccessTools.Method(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show));
-        }
+    // public class SimpleModdingScreenPatch : ModulePatch
+    // {
+    //     protected override MethodBase GetTargetMethod()
+    //     {
+    //         return AccessTools.Method(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show));
+    //     }
 
-        [PatchPostfix]
-        public static void Postfix(ModdingScreenSlotView __instance)
-        {
-            if (!Plugin.InRaid())
-            {
-                return;
-            }
+    //     [PatchPostfix]
+    //     public static void Postfix(ModdingScreenSlotView __instance)
+    //     {
+    //         if (!Plugin.InRaid())
+    //         {
+    //             return;
+    //         }
 
-            __instance._lineRenderer.gameObject.SetActive(false);
-            __instance._tooltipHoverArea.gameObject.SetActive(false);
-        }
-    }
+    //         __instance._lineRenderer.gameObject.SetActive(false);
+    //         __instance._tooltipHoverArea.gameObject.SetActive(false);
+    //     }
+    // }
 }

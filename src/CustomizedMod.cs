@@ -15,6 +15,8 @@ public class CustomizedMod : MonoBehaviour
     public Quaternion Rotation => Customization.Rotation.Value;
     public Quaternion OriginalRotation => Customization.OriginalRotation.Value;
 
+    public CustomizedMod(IntPtr pointer) : base(pointer) { }
+
     public void Init()
     {
         Customization = new(transform.localPosition, transform.localRotation);

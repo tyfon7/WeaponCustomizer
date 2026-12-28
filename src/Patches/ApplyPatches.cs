@@ -1,10 +1,9 @@
 using System.Collections.Generic;
 using System.Reflection;
-using System.Threading.Tasks;
 using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace WeaponCustomizer;
@@ -64,7 +63,7 @@ public static class ApplyPatches
         }
 
         [PatchPostfix]
-        public static async void Postfix(Item item, Task<GameObject> __result)
+        public static async void Postfix(Item item, Il2CppTasks.Task<GameObject> __result)
         {
             if (item is Weapon weapon && weapon.IsCustomized())
             {

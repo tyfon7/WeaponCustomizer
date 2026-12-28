@@ -1,11 +1,10 @@
 using System.Reflection;
-using System.Threading.Tasks;
 using ChatShared;
 using Comfort.Common;
 using EFT;
 using HarmonyLib;
-using SPT.Reflection.Patching;
-using SPT.Reflection.Utils;
+using SPTushonka.Reflection.Patching;
+using SPTushonka.Reflection.Utils;
 
 namespace WeaponCustomizer;
 
@@ -26,7 +25,7 @@ public static class LoadPatches
         }
 
         [PatchPostfix]
-        public static async void Postfix(Task<IResult> __result)
+        public static async void Postfix(Il2CppTasks.Task<IResult> __result)
         {
             await __result;
             Customizations.Load().HandleExceptions();

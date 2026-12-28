@@ -1,4 +1,4 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 using UnityEngine;
 
 namespace WeaponCustomizer;
@@ -32,10 +32,10 @@ public struct Customization(Vector3 originalPosition, Vector3? position, Quatern
 
 public struct CustomizationJson
 {
-    [JsonProperty("position")]
+    [JsonPropertyName("position")]
     public Vector3Json? Position;
 
-    [JsonProperty("rotation")]
+    [JsonPropertyName("rotation")]
     public QuaternionJson? Rotation;
 
     public static implicit operator CustomizationJson(Customization c) => new()
@@ -53,13 +53,13 @@ public struct CustomizationJson
 
 public struct Vector3Json
 {
-    [JsonProperty("x")]
+    [JsonPropertyName("x")]
     public float X;
 
-    [JsonProperty("y")]
+    [JsonPropertyName("y")]
     public float Y;
 
-    [JsonProperty("z")]
+    [JsonPropertyName("z")]
     public float Z;
 
     public static implicit operator Vector3Json(Vector3 v) => new() { X = v.x, Y = v.y, Z = v.z };
@@ -68,16 +68,16 @@ public struct Vector3Json
 
 public struct QuaternionJson
 {
-    [JsonProperty("w")]
+    [JsonPropertyName("w")]
     public float W;
 
-    [JsonProperty("x")]
+    [JsonPropertyName("x")]
     public float X;
 
-    [JsonProperty("y")]
+    [JsonPropertyName("y")]
     public float Y;
 
-    [JsonProperty("z")]
+    [JsonPropertyName("z")]
     public float Z;
 
     public static implicit operator QuaternionJson(Quaternion q) => new() { W = q.w, X = q.x, Y = q.y, Z = q.z };

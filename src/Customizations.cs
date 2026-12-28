@@ -1,15 +1,14 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.Serialization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using EFT;
 using EFT.Communications;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Builds;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
-using SPT.Common.Http;
+using SPTushonka.Common.Http;
 
 namespace WeaponCustomizer;
 
@@ -48,48 +47,51 @@ public static class Customizations
         }
 
         SaveList.Add(customizedObject);
-        Save();
+        QueueSave();
     }
 
     private static bool PendingSave = false;
 
-    private static void Save()
+    private static void QueueSave()
     {
         if (!PendingSave)
         {
             PendingSave = true;
-            ItemUiContext.Instance.WaitForEndOfFrame(async () =>
+            ItemUiContext.Instance.WaitForEndOfFrame((Action)Save);
+        }
+    }
+
+    private static async void Save()
+    {
+        PendingSave = false;
+        if (SaveList.Count > 0)
+        {
+            try
             {
-                PendingSave = false;
-                if (SaveList.Count > 0)
+                string json = JsonSerializer.Serialize(
+                    new SaveRequestData() { Data = [.. SaveList] },
+                    new JsonSerializerOptions
+                    {
+                        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                        Converters = { new JsonStringEnumConverter() },
+                        IncludeFields = true,
+                    }
+                );
+
+                var response = await RequestHandler.PutJsonAsync("/weaponcustomizer/save", json);
+                if (response != "Success")
                 {
-                    try
-                    {
-                        string json = JsonConvert.SerializeObject(
-                            new SaveRequestData() { Data = [.. SaveList] },
-                            Formatting.None,
-                            new JsonSerializerSettings
-                            {
-                                NullValueHandling = NullValueHandling.Ignore,
-                                Converters = { new StringEnumConverter() }
-                            });
-
-                        var response = await RequestHandler.PutJsonAsync("/weaponcustomizer/save", json);
-                        if (response != "Success")
-                        {
-                            Plugin.Instance.Logger.LogError("Failed to save. Request: " + json);
-                            NotificationManager.DisplayWarningNotification("Failed to save weapon customization - check the server");
-                            return;
-                        }
-
-                        SaveList.Clear();
-                    }
-                    catch (Exception ex)
-                    {
-                        Plugin.Instance.Logger.LogError("Failed to save: " + ex.ToString());
-                    }
+                    Plugin.Instance.Log.LogError("Failed to save. Request: " + json);
+                    NotificationManager.DisplayWarningNotification("Failed to save weapon customization - check the server");
+                    return;
                 }
-            });
+
+                SaveList.Clear();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Instance.Log.LogError("Failed to save: " + ex.ToString());
+            }
         }
     }
 
@@ -98,7 +100,7 @@ public static class Customizations
         try
         {
             string jsonPayload = await RequestHandler.GetJsonAsync("/weaponcustomizer/load");
-            var allCustomizations = JsonConvert.DeserializeObject<Dictionary<string, CustomizedObject>>(jsonPayload);
+            var allCustomizations = JsonSerializer.Deserialize<Dictionary<string, CustomizedObject>>(jsonPayload);
 
             foreach (var (id, customizedObject) in allCustomizations)
             {
@@ -111,39 +113,39 @@ public static class Customizations
         }
         catch (Exception ex)
         {
-            Plugin.Instance.Logger.LogError("Failed to load: " + ex.ToString());
+            Plugin.Instance.Log.LogError("Failed to load: " + ex.ToString());
             NotificationManager.DisplayWarningNotification("Failed to load Weapon Customizations - check the server");
         }
     }
 
     private struct SaveRequestData
     {
-        [JsonProperty("data")]
+        [JsonPropertyName("data")]
         public CustomizedObject[] Data;
     }
 
     private struct CustomizedObject
     {
-        [JsonProperty("id")]
+        [JsonPropertyName("id")]
         public string Id;
 
-        [JsonProperty("type")]
+        [JsonPropertyName("type")]
         public CustomizationType Type;
 
-        [JsonProperty("name")]
+        [JsonPropertyName("name")]
         public string Name;
 
-        [JsonProperty("slots")]
+        [JsonPropertyName("slots")]
         public Dictionary<string, CustomizationJson> Slots;
     }
 
     private enum CustomizationType
     {
-        [EnumMember(Value = "unknown")]
+        [JsonStringEnumMemberName("unknown")]
         Unknown,
-        [EnumMember(Value = "weapon")]
+        [JsonStringEnumMemberName("weapon")]
         Weapon,
-        [EnumMember(Value = "preset")]
+        [JsonStringEnumMemberName("preset")]
         Preset,
     }
 }

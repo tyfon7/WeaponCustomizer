@@ -3,7 +3,7 @@ using System.Linq;
 using System.Text;
 using EFT.InventoryLogic;
 using EFT.UI.Builds;
-using SPT.Reflection.Utils;
+using SPTushonka.Reflection.Utils;
 
 namespace WeaponCustomizer;
 
@@ -272,7 +272,7 @@ public static class HelperExtensions
             if (item.CurrentAddress is not SlotItemAddress slotAddress)
             {
                 // wtf??
-                Plugin.Instance.Logger.LogError("Slot item hierarchy doesn't have a slot address!??");
+                Plugin.Instance.Log.LogError("Slot item hierarchy doesn't have a slot address!??");
                 break;
             }
 

@@ -97,10 +97,19 @@ public static class Customizations
 
     public static async Task Load()
     {
+        string jsonPayload = "(no response)";
         try
         {
-            string jsonPayload = await RequestHandler.GetJsonAsync("/weaponcustomizer/load");
-            var allCustomizations = JsonSerializer.Deserialize<Dictionary<string, CustomizedObject>>(jsonPayload);
+            jsonPayload = await RequestHandler.GetJsonAsync("/weaponcustomizer/load");
+            var allCustomizations = JsonSerializer.Deserialize<Dictionary<string, CustomizedObject>>(
+                jsonPayload,
+                new JsonSerializerOptions
+                {
+                    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+                    Converters = { new JsonStringEnumConverter() },
+                    IncludeFields = true,
+                }
+            );
 
             foreach (var (id, customizedObject) in allCustomizations)
             {
@@ -114,6 +123,7 @@ public static class Customizations
         catch (Exception ex)
         {
             Plugin.Instance.Log.LogError("Failed to load: " + ex.ToString());
+            Plugin.Instance.Log.LogError($"JSON payload was:\n{jsonPayload}");
             NotificationManager.DisplayWarningNotification("Failed to load Weapon Customizations - check the server");
         }
     }
@@ -129,7 +139,7 @@ public static class Customizations
         [JsonPropertyName("id")]
         public string Id;
 
-        [JsonPropertyName("type")]
+        [JsonPropertyName("type"), JsonConverter(typeof(JsonStringEnumConverter))]
         public CustomizationType Type;
 
         [JsonPropertyName("name")]

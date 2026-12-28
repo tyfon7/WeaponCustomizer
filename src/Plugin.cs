@@ -7,7 +7,7 @@ using SPTushonka.Reflection.Il2Cpp;
 
 namespace WeaponCustomizer;
 
-[BepInPlugin("com.tyfon.weaponcustomizer", "Tyfon.WeaponCustomizer", "5.0.0")]
+[BepInPlugin("com.tyfon.weaponcustomizer", "Tyfon.WeaponCustomizer", "5.0.1")]
 public class Plugin : BasePlugin
 {
     public static Plugin Instance;

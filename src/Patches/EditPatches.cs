@@ -8,6 +8,7 @@ using EFT.UI;
 using EFT.UI.Builds;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using SPTushonka.Reflection.Patching;
 using UnityEngine;
@@ -125,19 +126,19 @@ public static class EditPatches
 
             Action updatePositions = null;
             CameraViewporter viewporter = null;
-            if (moddingScreen is EditBuildScreen editBuildScreen)
+            if (moddingScreen.TryCast<EditBuildScreen>() is { } editBuildScreen)
             {
                 updatePositions = editBuildScreen.UpdatePositions;
                 viewporter = editBuildScreen._viewporter;
             }
-            else if (moddingScreen is WeaponModdingScreen weaponModdingScreen)
+            else if (moddingScreen.TryCast<WeaponModdingScreen>() is { } weaponModdingScreen)
             {
                 updatePositions = weaponModdingScreen.UpdatePositions;
                 viewporter = weaponModdingScreen._viewporter;
             }
             else
             {
-                Plugin.Instance.Log.LogError("Unhandled type of IItemObserverScreen: " + moddingScreen.GetType());
+                Plugin.Instance.Log.LogError($"Unhandled type of IItemObserverScreen: {moddingScreen.GetType()}, ilcpp type is {new Il2CppSystem.Object(moddingScreen.Pointer).GetIl2CppType()}");
                 return;
             }
 

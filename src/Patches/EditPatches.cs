@@ -161,7 +161,7 @@ public static class EditPatches
 
         private static void OnModMoved(Weapon weapon, IItemObserverScreen moddingScreen)
         {
-            EditBuildScreen editBuildScreen = moddingScreen as EditBuildScreen;
+            EditBuildScreen editBuildScreen = moddingScreen.TryCast<EditBuildScreen>();
             if (editBuildScreen != null)
             {
                 editBuildScreen.CheckForVitalParts(); // Triggers assemble button

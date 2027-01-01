@@ -6,9 +6,9 @@ using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Builds;
+using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
-using Il2CppInterop.Runtime.InteropTypes;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using SPTushonka.Reflection.Patching;
 using UnityEngine;
@@ -69,10 +69,10 @@ public static class EditPatches
         new SaveBuildPatch().Enable();
         new RemoveBuildPatch().Enable();
 
-        // new ModdingIsActiveInRaidPatch().Enable();
-        // new ModdingIsInteractiveInRaidPatch().Enable();
-        // new ModWeaponInRaidPatch().Enable();
-        // new SimpleModdingScreenPatch().Enable();
+        new ModdingIsActiveInRaidPatch().Enable();
+        new ModdingIsInteractiveInRaidPatch().Enable();
+        new ModWeaponInRaidPatch().Enable();
+        new SimpleModdingScreenPatch().Enable();
     }
 
     public class BoneMoverPatch : ModulePatch
@@ -397,89 +397,103 @@ public static class EditPatches
         }
     }
 
-    // public class ModdingIsActiveInRaidPatch : ModulePatch
-    // {
-    //     protected override MethodBase GetTargetMethod()
-    //     {
-    //         return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsActive));
-    //     }
+    public class ModdingIsActiveInRaidPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsActive));
+        }
 
-    //     [PatchPostfix]
-    //     public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref bool __result)
-    //     {
-    //         if (__instance._item is not Weapon || Settings.ModifyRaidWeapons.Value == ModRaidWeapon.Never)
-    //         {
-    //             return;
-    //         }
+        [PatchPostfix]
+        public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref bool __result)
+        {
+            if (__instance._item is not Weapon || Settings.ModifyRaidWeapons.Value == ModRaidWeapon.Never)
+            {
+                return;
+            }
 
-    //         if (button == EItemInfoButton.Modding)
-    //         {
-    //             __result = true;
-    //         }
-    //     }
-    // }
+            if (button == EItemInfoButton.Modding)
+            {
+                __result = true;
+            }
+        }
+    }
 
-    // public class ModdingIsInteractiveInRaidPatch : ModulePatch
-    // {
-    //     protected override MethodBase GetTargetMethod()
-    //     {
-    //         return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsInteractive));
-    //     }
+    public class ModdingIsInteractiveInRaidPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsInteractive));
+        }
 
-    //     [PatchPostfix]
-    //     public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref IResult __result)
-    //     {
-    //         if (button == EItemInfoButton.Modding && Plugin.InRaid() && __instance._itemController is InventoryController inventoryController)
-    //         {
-    //             if (inventoryController.ID == __instance._item.Owner.ID && inventoryController.IsItemEquipped(__instance._item))
-    //             {
-    //                 __result = new FailedResult("You can't edit equipped weapon");
-    //                 return;
-    //             }
+        [PatchPostfix]
+        public static void Postfix(ItemContextInteractionsSwitcher __instance, EItemInfoButton button, ref IResult __result)
+        {
+            if (button == EItemInfoButton.Modding && Plugin.InRaid() && __instance._itemController?.TryCast<InventoryController>() is { } inventoryController)
+            {
+                if (inventoryController.ID == __instance._item.Owner.ID && inventoryController.IsItemEquipped(__instance._item))
+                {
+                    __result = new FailedResult("You can't edit equipped weapon");
+                    return;
+                }
 
-    //             if (Settings.ModifyRaidWeapons.Value == ModRaidWeapon.WithTool && !inventoryController.Inventory.Equipment.GetAllItems().Any(i => i.TemplateId == MultitoolId))
-    //             {
-    //                 __result = new FailedResult("Inventory Errors/Not moddable without multitool");
-    //                 return;
-    //             }
+                if (Settings.ModifyRaidWeapons.Value == ModRaidWeapon.WithTool && !inventoryController.Inventory.Equipment.GetAllItems().Any(i => i.TemplateId == MultitoolId))
+                {
+                    __result = new FailedResult("Inventory Errors/Not moddable without multitool");
+                    return;
+                }
 
-    //             __result = SuccessfulResult.New;
-    //         }
-    //     }
-    // }
+                __result = SuccessfulResult.New;
+            }
+        }
+    }
 
-    // public class ModWeaponInRaidPatch : ModulePatch
-    // {
-    //     protected override MethodBase GetTargetMethod()
-    //     {
-    //         return AccessTools.Method(typeof(ItemUiContext), nameof(ItemUiContext.ModWeapon));
-    //     }
+    // The game refuses to open the modding screen in raid, so open it here instead
+    // ItemUiContext.ModWeapon is inlined into this method, so patching ModWeapon itself does nothing
+    public class ModWeaponInRaidPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(BaseItemContextInteractions), nameof(BaseItemContextInteractions.ButtonItemOverlook));
+        }
 
-    //     [PatchPrefix]
-    //     public static bool Prefix(ItemUiContext __instance, Item item)
-    //     {
-    //         new WeaponModdingScreen.WeaponModdingScreenController(item, __instance._inventoryController, __instance.PlayerCollections).ShowScreen(EScreenState.Queued);
-    //         return false;
-    //     }
-    // }
+        [PatchPrefix]
+        public static bool Prefix(BaseItemContextInteractions __instance)
+        {
+            if (!Plugin.InRaid())
+            {
+                return true;
+            }
 
-    // public class SimpleModdingScreenPatch : ModulePatch
-    // {
-    //     protected override MethodBase GetTargetMethod()
-    //     {
-    //         return AccessTools.Method(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show));
-    //     }
+            __instance._onCloseAction?.Invoke();
 
-    //     [PatchPostfix]
-    //     public static void Postfix(ModdingScreenSlotView __instance)
-    //     {
-    //         if (!Plugin.InRaid())
-    //         {
-    //             return;
-    //         }
+            var itemUiContext = __instance.ItemUiContext;
+            new WeaponModdingScreen.WeaponModdingScreenController(
+                __instance.Item,
+                itemUiContext._inventoryController,
+                itemUiContext.PlayerCollections).ShowScreen(EScreenState.Queued);
 
-    //         __instance._lineRenderer.gameObject.SetActive(false);
-    //         __instance._tooltipHoverArea.gameObject.SetActive(false);
-    //     }
-    // }
+            return false;
+        }
+    }
+
+    public class SimpleModdingScreenPatch : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show));
+        }
+
+        [PatchPostfix]
+        public static void Postfix(ModdingScreenSlotView __instance)
+        {
+            if (!Plugin.InRaid())
+            {
+                return;
+            }
+
+            __instance._lineRenderer.gameObject.SetActive(false);
+            __instance._tooltipHoverArea.gameObject.SetActive(false);
+        }
+    }
 }
